@@ -9,7 +9,8 @@ A playful, kid-friendly memory card matching game built with plain HTML, CSS, an
 - **Configurable Letter Matching**: Switch between **Uppercase (`A ↔ A`)**, **Lowercase (`a ↔ a`)**, and **Mixed Case (`A ↔ a`)**.
 - **Random or In-Order Card Pick**: Draw a random subset of letters/numbers each round or play sequentially (`A, B, C...` / `1, 2, 3...`).
 - **Randomized Distinct Pair Colors**: Every pair is assigned a unique, high-contrast vibrant color randomly at the start of each game so matching cards share the exact same color.
-- **Web Audio Sound Effects**: Synthesized flip, match chime, gentle mismatch tone, and victory fanfare with a **Sound On/Off** toggle (no external audio files required).
+- **Settings Modal**: Clean, distraction-free game board with all configuration options tucked behind a **⚙️ Settings** modal.
+- **Web Audio Sound Effects & Spoken Voice**: Synthesized flip, match chime, gentle mismatch tone, and victory fanfare with iOS/iPadOS audio unlock support, plus optional **spoken letter/number pronunciation** via the browser's Web Speech API—each with its own On/Off toggle and no external audio files required.
 - **Playful 3D Flip Animations & Confetti**: Tactile cards, match pop, mismatch wiggle, live move/timer tracking, and a victory modal.
 
 ## Run Locally

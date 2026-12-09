@@ -211,6 +211,10 @@ button {
   box-shadow: 0 4px 0 #fda4af;
 }
 
+.icon-btn.hidden {
+  display: none;
+}
+
 button:focus-visible,
 input:focus-visible {
   outline: 3px solid #f59e0b;

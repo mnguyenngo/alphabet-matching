@@ -38,11 +38,85 @@
 
   /**
    * Lightweight Web Audio API sound effects synthesizer (zero external audio files).
+   * Includes iOS/iPadOS Safari audio session + touch unlock handling.
    */
   class SoundEngine {
     constructor(muted = false) {
       this.muted = muted;
       this.ctx = null;
+      this.unlocked = false;
+      this.configureAudioSession();
+      this.bindUnlockListeners();
+    }
+
+    configureAudioSession() {
+      // iOS/iPadOS 17+ Safari: allow Web Audio to play even when the Silent Mode bell is on
+      if (typeof navigator !== "undefined" && "audioSession" in navigator) {
+        try {
+          navigator.audioSession.type = "playback";
+        } catch {
+          // Ignore if browser restricts modifying audioSession
+        }
+      }
+    }
+
+    bindUnlockListeners() {
+      const unlockHandler = () => {
+        this.unlock();
+      };
+      const opts = { capture: true, passive: true };
+      window.addEventListener("touchstart", unlockHandler, opts);
+      window.addEventListener("pointerdown", unlockHandler, opts);
+      window.addEventListener("mousedown", unlockHandler, opts);
+      window.addEventListener("keydown", unlockHandler, opts);
+
+      document.addEventListener("visibilitychange", () => {
+        if (!document.hidden && this.ctx && this.ctx.state !== "running") {
+          this.ctx.resume().catch(() => {});
+        }
+      });
+    }
+
+    unlock() {
+      this.configureAudioSession();
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+
+      if (!this.ctx) {
+        this.ctx = new AudioCtx();
+      }
+
+      if (this.ctx.state !== "running") {
+        this.ctx.resume().catch(() => {});
+      }
+
+      if (!this.unlocked) {
+        this.unlocked = true;
+        try {
+          // Synchronous 1-sample silent buffer unlock required by iOS/iPadOS Safari
+          const buffer = this.ctx.createBuffer(1, 1, 22050);
+          const source = this.ctx.createBufferSource();
+          source.buffer = buffer;
+          source.connect(this.ctx.destination);
+          source.start(0);
+        } catch {
+          // Ignore unlock errors
+        }
+
+        // Fallback for older iPadOS (<17) without navigator.audioSession:
+        // playing a tiny silent WAV switches the hardware audio route to playback
+        if (!("audioSession" in navigator)) {
+          try {
+            const silentAudio = new Audio(
+              "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA"
+            );
+            silentAudio.setAttribute("playsinline", "");
+            silentAudio.play().catch(() => {});
+          } catch {
+            // Ignore fallback errors
+          }
+        }
+      }
     }
 
     ensureContext() {
@@ -52,23 +126,10 @@
       if (!this.ctx) {
         this.ctx = new AudioCtx();
       }
-      if (this.ctx.state === "suspended") {
-        this.ctx.resume().catch(() => {});
-      }
       return this.ctx;
     }
 
-    playTone({
-      freq,
-      endFreq = freq,
-      startOffset = 0,
-      duration = 0.12,
-      type = "sine",
-      gain = 0.14,
-    }) {
-      const ctx = this.ensureContext();
-      if (!ctx) return;
-
+    _scheduleTone(ctx, { freq, endFreq, startOffset, duration, type, gain }) {
       const now = ctx.currentTime + startOffset;
       const osc = ctx.createOscillator();
       const env = ctx.createGain();
@@ -90,13 +151,39 @@
       osc.stop(now + duration + 0.02);
     }
 
+    playTone({
+      freq,
+      endFreq = freq,
+      startOffset = 0,
+      duration = 0.12,
+      type = "sine",
+      gain = 0.24,
+    }) {
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+
+      const opts = { freq, endFreq, startOffset, duration, type, gain };
+      if (ctx.state === "running") {
+        this._scheduleTone(ctx, opts);
+      } else {
+        ctx
+          .resume()
+          .then(() => {
+            if (!this.muted && ctx.state === "running") {
+              this._scheduleTone(ctx, opts);
+            }
+          })
+          .catch(() => {});
+      }
+    }
+
     playFlip() {
       this.playTone({
         freq: 320,
         endFreq: 540,
         duration: 0.075,
         type: "triangle",
-        gain: 0.11,
+        gain: 0.22,
       });
     }
 
@@ -106,7 +193,7 @@
         endFreq: 560,
         duration: 0.045,
         type: "sine",
-        gain: 0.06,
+        gain: 0.12,
       });
     }
 
@@ -119,7 +206,7 @@
           startOffset: idx * 0.075,
           duration: 0.22,
           type: "triangle",
-          gain: 0.14,
+          gain: 0.24,
         });
       });
     }
@@ -132,7 +219,7 @@
         startOffset: 0,
         duration: 0.13,
         type: "sine",
-        gain: 0.11,
+        gain: 0.22,
       });
       this.playTone({
         freq: 255,
@@ -140,7 +227,7 @@
         startOffset: 0.11,
         duration: 0.18,
         type: "sine",
-        gain: 0.11,
+        gain: 0.22,
       });
     }
 
@@ -160,9 +247,89 @@
           startOffset: offset,
           duration: dur,
           type: "triangle",
-          gain: 0.12,
+          gain: 0.2,
         });
       });
+    }
+  }
+
+  /**
+   * Spoken letter & number voice using the browser's built-in Web Speech API.
+   */
+  class VoiceEngine {
+    constructor(enabled = true) {
+      this.enabled = enabled;
+      this.supported =
+        typeof window !== "undefined" &&
+        "speechSynthesis" in window &&
+        typeof SpeechSynthesisUtterance !== "undefined";
+      this.voice = null;
+      this.currentUtterance = null;
+
+      if (this.supported) {
+        this.loadVoice();
+        if (typeof window.speechSynthesis.addEventListener === "function") {
+          window.speechSynthesis.addEventListener("voiceschanged", () => this.loadVoice());
+        } else {
+          window.speechSynthesis.onvoiceschanged = () => this.loadVoice();
+        }
+      }
+    }
+
+    loadVoice() {
+      if (!this.supported) return;
+      const voices = window.speechSynthesis.getVoices();
+      if (!voices || voices.length === 0) return;
+
+      this.voice =
+        voices.find((v) => v.lang === "en-US" && v.localService) ||
+        voices.find((v) => v.lang === "en-US") ||
+        voices.find((v) => v.lang && v.lang.toLowerCase().startsWith("en")) ||
+        null;
+    }
+
+    stop() {
+      if (!this.supported) return;
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // Ignore synthesis cancel errors
+      }
+      this.currentUtterance = null;
+    }
+
+    speak(text) {
+      if (!this.supported || !this.enabled || !text) return;
+      const synth = window.speechSynthesis;
+      try {
+        if (synth.speaking || synth.pending) {
+          synth.cancel();
+        }
+        const utterance = new SpeechSynthesisUtterance(String(text));
+        utterance.lang = (this.voice && this.voice.lang) || "en-US";
+        if (this.voice) {
+          utterance.voice = this.voice;
+        }
+        utterance.rate = 0.92;
+        utterance.pitch = 1.05;
+        utterance.volume = 1.0;
+
+        this.currentUtterance = utterance;
+        utterance.onend = () => {
+          if (this.currentUtterance === utterance) {
+            this.currentUtterance = null;
+          }
+        };
+        utterance.onerror = () => {
+          if (this.currentUtterance === utterance) {
+            this.currentUtterance = null;
+          }
+        };
+
+        synth.speak(utterance);
+      } catch {
+        // Ignore speech synthesis errors on restricted browsers
+      }
     }
   }
 
@@ -304,6 +471,7 @@
       order: "random", // "random" | "sequential"
       pairCount: 8, // 2..26
       muted: false,
+      voiceEnabled: true,
     };
 
     try {
@@ -318,6 +486,8 @@
         order: parsed.order === "sequential" ? "sequential" : "random",
         pairCount: Math.min(26, Math.max(2, Number(parsed.pairCount) || 8)),
         muted: Boolean(parsed.muted),
+        voiceEnabled:
+          typeof parsed.voiceEnabled === "boolean" ? parsed.voiceEnabled : true,
       };
     } catch {
       return defaults;
@@ -354,6 +524,7 @@
     movesStat: document.getElementById("moves-stat"),
     timerStat: document.getElementById("timer-stat"),
     soundToggle: document.getElementById("sound-toggle"),
+    voiceToggle: document.getElementById("voice-toggle"),
     newGameBtn: document.getElementById("new-game-btn"),
     winModal: document.getElementById("win-modal"),
     winSubtitle: document.getElementById("win-subtitle"),
@@ -369,6 +540,7 @@
   const settings = loadSettings();
   let draftSettings = { ...settings };
   const sound = new SoundEngine(settings.muted);
+  const voice = new VoiceEngine(settings.voiceEnabled);
   const confetti = new ConfettiBurst(els.confettiCanvas);
 
   let state = {
@@ -508,6 +680,18 @@
     els.soundToggle.querySelector(".btn-label").textContent = settings.muted
       ? "Sound Off"
       : "Sound On";
+
+    // Voice toggle
+    els.voiceToggle.classList.toggle("hidden", !voice.supported);
+    els.voiceToggle.classList.toggle("muted", !settings.voiceEnabled);
+    els.voiceToggle.setAttribute("aria-pressed", String(settings.voiceEnabled));
+    els.voiceToggle.title = settings.voiceEnabled ? "Voice On" : "Voice Off";
+    els.voiceToggle.querySelector(".voice-icon").textContent = settings.voiceEnabled
+      ? "🗣️"
+      : "🔕";
+    els.voiceToggle.querySelector(".btn-label").textContent = settings.voiceEnabled
+      ? "Voice On"
+      : "Voice Off";
   }
 
   function syncSettingsModalUI() {
@@ -652,6 +836,7 @@
     cardEl.classList.add("is-flipped");
     cardEl.setAttribute("aria-label", getCardAriaRevealed(cardData));
     sound.playFlip();
+    voice.speak(cardData.pairId);
 
     state.flipped.push({ el: cardEl, data: cardData, index });
 
@@ -690,7 +875,7 @@
           showWinModal();
         }, 320);
       } else {
-        setTimeout(() => sound.playMatch(), 120);
+        setTimeout(() => sound.playMatch(), 260);
       }
     } else {
       state.isLocked = true;
@@ -733,6 +918,7 @@
   function startNewGame() {
     stopTimers();
     confetti.stop();
+    voice.stop();
     hideWinModal();
 
     state = {
@@ -835,6 +1021,17 @@
     if (!settings.muted) {
       sound.playClick();
     }
+  });
+
+  els.voiceToggle.addEventListener("click", () => {
+    settings.voiceEnabled = !settings.voiceEnabled;
+    voice.enabled = settings.voiceEnabled;
+    if (!settings.voiceEnabled) {
+      voice.stop();
+    }
+    saveSettings(settings);
+    syncHeaderUI();
+    sound.playClick();
   });
 
   els.newGameBtn.addEventListener("click", () => {
