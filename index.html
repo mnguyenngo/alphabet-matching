@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Alphabet &amp; Numbers Matching Game</title>
+  <link
+    rel="icon"
+    href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='16' fill='%234f46e5'/><text x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-family='sans-serif' font-weight='700' font-size='32' fill='white'>Aa</text></svg>"
+  />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;700;800&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="bg-decor" aria-hidden="true">
+    <span class="blob blob-1"></span>
+    <span class="blob blob-2"></span>
+    <span class="blob blob-3"></span>
+  </div>
+
+  <div class="app-shell">
+    <header class="top-bar">
+      <div class="brand">
+        <span class="brand-badge" aria-hidden="true">Aa</span>
+        <div>
+          <h1>Match &amp; Learn!</h1>
+          <p class="subtitle">Flip two cards to find every matching pair</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <button
+          id="sound-toggle"
+          class="icon-btn"
+          type="button"
+          aria-pressed="false"
+          aria-label="Toggle sound effects"
+          title="Sound On"
+        >
+          <span class="sound-icon" aria-hidden="true">🔊</span>
+          <span class="btn-label">Sound On</span>
+        </button>
+
+        <button id="new-game-btn" class="primary-btn" type="button">
+          <span aria-hidden="true">🔄</span>
+          <span>New Game</span>
+        </button>
+      </div>
+    </header>
+
+    <section class="controls-card" aria-label="Game settings">
+      <div class="control-group">
+        <span class="control-label">Game Mode</span>
+        <div class="segmented" role="group" aria-label="Game Mode">
+          <button type="button" class="seg-btn active" data-mode="letters" aria-pressed="true">
+            ABC Letters
+          </button>
+          <button type="button" class="seg-btn" data-mode="numbers" aria-pressed="false">
+            123 Numbers
+          </button>
+        </div>
+      </div>
+
+      <div class="control-group" id="letter-case-group">
+        <span class="control-label">Letter Match</span>
+        <div class="segmented" role="group" aria-label="Letter matching style">
+          <button type="button" class="seg-btn active" data-case="upper" aria-pressed="true">
+            A ↔ A
+          </button>
+          <button type="button" class="seg-btn" data-case="lower" aria-pressed="false">
+            a ↔ a
+          </button>
+          <button type="button" class="seg-btn" data-case="mixed" aria-pressed="false">
+            A ↔ a
+          </button>
+        </div>
+      </div>
+
+      <div class="control-group">
+        <span class="control-label">Card Pick</span>
+        <div class="segmented" role="group" aria-label="Symbol selection order">
+          <button type="button" class="seg-btn active" data-order="random" aria-pressed="true">
+            Random
+          </button>
+          <button type="button" class="seg-btn" data-order="sequential" aria-pressed="false">
+            In Order
+          </button>
+        </div>
+      </div>
+
+      <div class="control-group pairs-group">
+        <div class="pairs-header">
+          <label class="control-label" for="pair-slider">
+            Pairs: <strong id="pair-count-display">8</strong>
+            <span class="card-total">(<span id="card-total-display">16</span> cards)</span>
+          </label>
+        </div>
+        <div class="pair-picker">
+          <button
+            type="button"
+            id="pairs-dec"
+            class="stepper-btn"
+            aria-label="Decrease number of pairs"
+          >
+            −
+          </button>
+          <input
+            type="range"
+            id="pair-slider"
+            min="2"
+            max="26"
+            value="8"
+            aria-label="Number of pairs"
+          />
+          <button
+            type="button"
+            id="pairs-inc"
+            class="stepper-btn"
+            aria-label="Increase number of pairs"
+          >
+            +
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <section class="stats-bar" aria-label="Game progress">
+      <div class="stat-pill">
+        <span class="stat-icon" aria-hidden="true">⭐</span>
+        <span class="stat-title">Matches</span>
+        <strong id="matches-stat">0 / 8</strong>
+      </div>
+      <div class="stat-pill">
+        <span class="stat-icon" aria-hidden="true">🎯</span>
+        <span class="stat-title">Moves</span>
+        <strong id="moves-stat">0</strong>
+      </div>
+      <div class="stat-pill">
+        <span class="stat-icon" aria-hidden="true">⏱️</span>
+        <span class="stat-title">Time</span>
+        <strong id="timer-stat">0:00</strong>
+      </div>
+    </section>
+
+    <main class="board-wrapper">
+      <div id="game-board" class="game-board" role="grid" aria-label="Matching cards"></div>
+    </main>
+  </div>
+
+  <!-- Confetti canvas for victory celebration -->
+  <canvas id="confetti-canvas" class="confetti-canvas" aria-hidden="true"></canvas>
+
+  <!-- Victory Modal -->
+  <div
+    id="win-modal"
+    class="modal-backdrop hidden"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="win-title"
+  >
+    <div class="modal-card">
+      <div class="trophy" aria-hidden="true">🏆</div>
+      <h2 id="win-title">Awesome Job!</h2>
+      <p id="win-subtitle" class="win-subtitle">You found all 8 pairs!</p>
+
+      <div class="win-stats">
+        <div class="win-stat">
+          <span>Moves</span>
+          <strong id="win-moves">0</strong>
+        </div>
+        <div class="win-stat">
+          <span>Time</span>
+          <strong id="win-time">0:00</strong>
+        </div>
+        <div class="win-stat">
+          <span>Accuracy</span>
+          <strong id="win-accuracy">100%</strong>
+        </div>
+      </div>
+
+      <div class="modal-actions">
+        <button id="play-again-btn" class="primary-btn large-btn" type="button">
+          Play Again!
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
