@@ -217,24 +217,12 @@ input:focus-visible {
   outline-offset: 2px;
 }
 
-/* Controls Panel */
-.controls-card {
-  background: rgba(255, 255, 255, 0.92);
-  backdrop-filter: blur(8px);
-  border: 2px solid var(--border-soft);
-  border-radius: var(--radius-lg);
-  padding: 14px 18px;
-  box-shadow: var(--shadow-panel);
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 14px 20px;
-}
-
+/* Settings Form Controls */
 .control-group {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 7px;
+  text-align: left;
 }
 
 .control-group.hidden {
@@ -266,8 +254,18 @@ input:focus-visible {
   background: var(--surface-soft);
   border: 2px solid var(--border-soft);
   border-radius: 14px;
-  padding: 3px;
-  gap: 3px;
+  padding: 4px;
+  gap: 4px;
+}
+
+.segmented.full-width {
+  display: flex;
+  width: 100%;
+}
+
+.segmented.full-width .seg-btn {
+  flex: 1;
+  text-align: center;
 }
 
 .seg-btn {
@@ -275,8 +273,8 @@ input:focus-visible {
   background: transparent;
   color: var(--ink-muted);
   font-weight: 800;
-  font-size: 0.88rem;
-  padding: 7px 12px;
+  font-size: 0.92rem;
+  padding: 9px 12px;
   border-radius: 10px;
   transition: background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
   white-space: nowrap;
@@ -293,11 +291,6 @@ input:focus-visible {
 }
 
 /* Pairs slider + stepper */
-.pairs-group {
-  flex: 1 1 220px;
-  min-width: 210px;
-}
-
 .pair-picker {
   display: flex;
   align-items: center;
@@ -305,7 +298,7 @@ input:focus-visible {
   background: var(--surface-soft);
   border: 2px solid var(--border-soft);
   border-radius: 14px;
-  padding: 4px 8px;
+  padding: 6px 10px;
 }
 
 .stepper-btn {
@@ -734,10 +727,76 @@ input:focus-visible {
   color: var(--accent);
 }
 
+.settings-modal-card {
+  border-color: #c7d2fe;
+  max-width: 440px;
+  text-align: left;
+  padding: 22px 24px 24px;
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.settings-modal-card h2 {
+  font-size: 1.5rem;
+}
+
+.modal-close-btn {
+  width: 36px;
+  height: 36px;
+  border: 2px solid var(--border-soft);
+  border-radius: 12px;
+  background: var(--surface-soft);
+  color: var(--ink-muted);
+  font-size: 1rem;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.modal-close-btn:hover {
+  background: var(--accent-light);
+  color: var(--accent);
+}
+
+.settings-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.settings-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 2px solid var(--surface-soft);
+}
+
+.settings-footer .primary-btn {
+  flex: 1;
+}
+
+.modal-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
 .large-btn {
   width: 100%;
   padding: 14px 22px;
-  font-size: 1.1rem;
+  font-size: 1.08rem;
   border-radius: 18px;
 }
 
@@ -748,14 +807,13 @@ input:focus-visible {
     gap: 12px;
   }
 
-  .controls-card {
-    padding: 12px;
-    gap: 12px;
+  .settings-modal-card {
+    padding: 18px;
   }
 
   .seg-btn {
-    padding: 6px 10px;
-    font-size: 0.84rem;
+    padding: 8px 8px;
+    font-size: 0.85rem;
   }
 
   .stat-pill {
@@ -771,6 +829,10 @@ input:focus-visible {
 
   .icon-btn .btn-label {
     display: none;
+  }
+
+  .settings-footer .icon-btn .btn-label {
+    display: inline;
   }
 }
 

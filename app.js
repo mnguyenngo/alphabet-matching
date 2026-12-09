@@ -335,6 +335,12 @@
   // DOM References
   const els = {
     board: document.getElementById("game-board"),
+    modeSummary: document.getElementById("mode-summary"),
+    settingsBtn: document.getElementById("settings-btn"),
+    settingsModal: document.getElementById("settings-modal"),
+    settingsCloseBtn: document.getElementById("settings-close-btn"),
+    settingsCancelBtn: document.getElementById("settings-cancel-btn"),
+    settingsApplyBtn: document.getElementById("settings-apply-btn"),
     modeBtns: document.querySelectorAll("[data-mode]"),
     caseBtns: document.querySelectorAll("[data-case]"),
     orderBtns: document.querySelectorAll("[data-order]"),
@@ -355,11 +361,13 @@
     winTime: document.getElementById("win-time"),
     winAccuracy: document.getElementById("win-accuracy"),
     playAgainBtn: document.getElementById("play-again-btn"),
+    winSettingsBtn: document.getElementById("win-settings-btn"),
     confettiCanvas: document.getElementById("confetti-canvas"),
   };
 
   // State
   const settings = loadSettings();
+  let draftSettings = { ...settings };
   const sound = new SoundEngine(settings.muted);
   const confetti = new ConfettiBurst(els.confettiCanvas);
 
@@ -471,32 +479,26 @@
     }
   }
 
-  function syncControlsUI() {
-    els.modeBtns.forEach((btn) => {
-      const isActive = btn.dataset.mode === settings.mode;
-      btn.classList.toggle("active", isActive);
-      btn.setAttribute("aria-pressed", String(isActive));
-    });
+  function hasDraftChanges() {
+    if (draftSettings.mode !== settings.mode) return true;
+    if (draftSettings.order !== settings.order) return true;
+    if (draftSettings.pairCount !== settings.pairCount) return true;
+    if (draftSettings.mode === "letters" && draftSettings.letterCase !== settings.letterCase) {
+      return true;
+    }
+    return false;
+  }
 
-    els.caseBtns.forEach((btn) => {
-      const isActive = btn.dataset.case === settings.letterCase;
-      btn.classList.toggle("active", isActive);
-      btn.setAttribute("aria-pressed", String(isActive));
-    });
+  function formatModeSummary() {
+    const modeLabel = settings.mode === "letters" ? "ABC Letters" : "123 Numbers";
+    const orderLabel = settings.order === "random" ? "Random" : "In Order";
+    const caseMap = { upper: "A ↔ A", lower: "a ↔ a", mixed: "A ↔ a" };
+    const detail = settings.mode === "letters" ? caseMap[settings.letterCase] : orderLabel;
+    return `${modeLabel} · ${detail} · ${settings.pairCount} pairs`;
+  }
 
-    els.orderBtns.forEach((btn) => {
-      const isActive = btn.dataset.order === settings.order;
-      btn.classList.toggle("active", isActive);
-      btn.setAttribute("aria-pressed", String(isActive));
-    });
-
-    els.letterCaseGroup.classList.toggle("hidden", settings.mode !== "letters");
-
-    els.pairSlider.value = String(settings.pairCount);
-    els.pairCountDisplay.textContent = String(settings.pairCount);
-    els.cardTotalDisplay.textContent = String(settings.pairCount * 2);
-    els.pairsDec.disabled = settings.pairCount <= 2;
-    els.pairsInc.disabled = settings.pairCount >= 26;
+  function syncHeaderUI() {
+    els.modeSummary.textContent = formatModeSummary();
 
     // Sound toggle
     els.soundToggle.classList.toggle("muted", settings.muted);
@@ -506,6 +508,63 @@
     els.soundToggle.querySelector(".btn-label").textContent = settings.muted
       ? "Sound Off"
       : "Sound On";
+  }
+
+  function syncSettingsModalUI() {
+    els.modeBtns.forEach((btn) => {
+      const isActive = btn.dataset.mode === draftSettings.mode;
+      btn.classList.toggle("active", isActive);
+      btn.setAttribute("aria-pressed", String(isActive));
+    });
+
+    els.caseBtns.forEach((btn) => {
+      const isActive = btn.dataset.case === draftSettings.letterCase;
+      btn.classList.toggle("active", isActive);
+      btn.setAttribute("aria-pressed", String(isActive));
+    });
+
+    els.orderBtns.forEach((btn) => {
+      const isActive = btn.dataset.order === draftSettings.order;
+      btn.classList.toggle("active", isActive);
+      btn.setAttribute("aria-pressed", String(isActive));
+    });
+
+    els.letterCaseGroup.classList.toggle("hidden", draftSettings.mode !== "letters");
+
+    els.pairSlider.value = String(draftSettings.pairCount);
+    els.pairCountDisplay.textContent = String(draftSettings.pairCount);
+    els.cardTotalDisplay.textContent = String(draftSettings.pairCount * 2);
+    els.pairsDec.disabled = draftSettings.pairCount <= 2;
+    els.pairsInc.disabled = draftSettings.pairCount >= 26;
+
+    els.settingsApplyBtn.textContent = hasDraftChanges() ? "Apply & New Game" : "Done";
+  }
+
+  function openSettingsModal() {
+    draftSettings = { ...settings };
+    syncSettingsModalUI();
+    els.settingsModal.classList.remove("hidden");
+    els.settingsApplyBtn.focus();
+  }
+
+  function closeSettingsModal() {
+    els.settingsModal.classList.add("hidden");
+    els.settingsBtn.focus();
+  }
+
+  function applySettingsFromModal() {
+    const changed = hasDraftChanges();
+    if (changed) {
+      settings.mode = draftSettings.mode;
+      settings.letterCase = draftSettings.letterCase;
+      settings.order = draftSettings.order;
+      settings.pairCount = draftSettings.pairCount;
+      saveSettings(settings);
+      els.settingsModal.classList.add("hidden");
+      startNewGame();
+    } else {
+      closeSettingsModal();
+    }
   }
 
   function updateStatsUI() {
@@ -688,69 +747,91 @@
       started: false,
     };
 
-    syncControlsUI();
+    syncHeaderUI();
     updateStatsUI();
     renderBoard();
   }
 
-  function setPairCount(nextCount) {
+  function setDraftPairCount(nextCount) {
     const clamped = Math.min(26, Math.max(2, nextCount));
-    if (clamped === settings.pairCount) return;
-    settings.pairCount = clamped;
-    saveSettings(settings);
-    startNewGame();
+    if (clamped === draftSettings.pairCount) return;
+    draftSettings.pairCount = clamped;
+    syncSettingsModalUI();
   }
 
   // Event Listeners
+  els.settingsBtn.addEventListener("click", () => {
+    sound.playClick();
+    openSettingsModal();
+  });
+
+  els.settingsCloseBtn.addEventListener("click", () => {
+    sound.playClick();
+    closeSettingsModal();
+  });
+
+  els.settingsCancelBtn.addEventListener("click", () => {
+    sound.playClick();
+    closeSettingsModal();
+  });
+
+  els.settingsApplyBtn.addEventListener("click", () => {
+    sound.playClick();
+    applySettingsFromModal();
+  });
+
+  els.settingsModal.addEventListener("click", (e) => {
+    if (e.target === els.settingsModal) {
+      closeSettingsModal();
+    }
+  });
+
   els.modeBtns.forEach((btn) => {
     btn.addEventListener("click", () => {
-      if (settings.mode === btn.dataset.mode) return;
+      if (draftSettings.mode === btn.dataset.mode) return;
       sound.playClick();
-      settings.mode = btn.dataset.mode;
-      saveSettings(settings);
-      startNewGame();
+      draftSettings.mode = btn.dataset.mode;
+      syncSettingsModalUI();
     });
   });
 
   els.caseBtns.forEach((btn) => {
     btn.addEventListener("click", () => {
-      if (settings.letterCase === btn.dataset.case) return;
+      if (draftSettings.letterCase === btn.dataset.case) return;
       sound.playClick();
-      settings.letterCase = btn.dataset.case;
-      saveSettings(settings);
-      startNewGame();
+      draftSettings.letterCase = btn.dataset.case;
+      syncSettingsModalUI();
     });
   });
 
   els.orderBtns.forEach((btn) => {
     btn.addEventListener("click", () => {
-      if (settings.order === btn.dataset.order) return;
+      if (draftSettings.order === btn.dataset.order) return;
       sound.playClick();
-      settings.order = btn.dataset.order;
-      saveSettings(settings);
-      startNewGame();
+      draftSettings.order = btn.dataset.order;
+      syncSettingsModalUI();
     });
   });
 
   els.pairSlider.addEventListener("input", (e) => {
-    setPairCount(Number(e.target.value));
+    setDraftPairCount(Number(e.target.value));
   });
 
   els.pairsDec.addEventListener("click", () => {
     sound.playClick();
-    setPairCount(settings.pairCount - 1);
+    setDraftPairCount(draftSettings.pairCount - 1);
   });
 
   els.pairsInc.addEventListener("click", () => {
     sound.playClick();
-    setPairCount(settings.pairCount + 1);
+    setDraftPairCount(draftSettings.pairCount + 1);
   });
 
   els.soundToggle.addEventListener("click", () => {
     settings.muted = !settings.muted;
     sound.muted = settings.muted;
     saveSettings(settings);
-    syncControlsUI();
+    syncHeaderUI();
     if (!settings.muted) {
       sound.playClick();
     }
@@ -766,6 +847,12 @@
     startNewGame();
   });
 
+  els.winSettingsBtn.addEventListener("click", () => {
+    sound.playClick();
+    hideWinModal();
+    openSettingsModal();
+  });
+
   els.winModal.addEventListener("click", (e) => {
     if (e.target === els.winModal) {
       hideWinModal();
@@ -773,7 +860,10 @@
   });
 
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !els.winModal.classList.contains("hidden")) {
+    if (e.key !== "Escape") return;
+    if (!els.settingsModal.classList.contains("hidden")) {
+      closeSettingsModal();
+    } else if (!els.winModal.classList.contains("hidden")) {
       hideWinModal();
     }
   });
