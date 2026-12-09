@@ -832,6 +832,14 @@
     return `${kind} ${cardData.label}${suffix}`;
   }
 
+  function getSpokenText(pairId, mode) {
+    if (mode !== "letters") return String(pairId);
+    // Apple/iOS TTS reads single uppercase letters as "capital A", "capital B", etc.
+    // Lowercase avoids "capital", and "ay" avoids lowercase "a" being read as "uh".
+    const lower = String(pairId).toLowerCase();
+    return lower === "a" ? "ay" : lower;
+  }
+
   function handleCardClick(cardEl, cardData, index) {
     if (state.isLocked) return;
     if (cardEl.classList.contains("is-flipped") || cardEl.classList.contains("is-matched")) {
@@ -843,7 +851,7 @@
     cardEl.classList.add("is-flipped");
     cardEl.setAttribute("aria-label", getCardAriaRevealed(cardData));
     sound.playFlip();
-    voice.speak(cardData.pairId);
+    voice.speak(getSpokenText(cardData.pairId, settings.mode));
 
     state.flipped.push({ el: cardEl, data: cardData, index });
 
