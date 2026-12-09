@@ -281,10 +281,14 @@
       const voices = window.speechSynthesis.getVoices();
       if (!voices || voices.length === 0) return;
 
+      const isEnglish = (v) => v.lang && v.lang.toLowerCase().startsWith("en");
       this.voice =
-        voices.find((v) => v.lang === "en-US" && v.localService) ||
-        voices.find((v) => v.lang === "en-US") ||
-        voices.find((v) => v.lang && v.lang.toLowerCase().startsWith("en")) ||
+        voices.find((v) => v.default && isEnglish(v)) ||
+        voices.find(
+          (v) =>
+            isEnglish(v) &&
+            /samantha|google us english|alex|karen|daniel|moira|tessa/i.test(v.name)
+        ) ||
         null;
     }
 
@@ -304,6 +308,9 @@
       try {
         if (synth.speaking || synth.pending) {
           synth.cancel();
+        }
+        if (synth.paused) {
+          synth.resume();
         }
         const utterance = new SpeechSynthesisUtterance(String(text));
         utterance.lang = (this.voice && this.voice.lang) || "en-US";
@@ -1026,12 +1033,14 @@
   els.voiceToggle.addEventListener("click", () => {
     settings.voiceEnabled = !settings.voiceEnabled;
     voice.enabled = settings.voiceEnabled;
-    if (!settings.voiceEnabled) {
-      voice.stop();
-    }
     saveSettings(settings);
     syncHeaderUI();
     sound.playClick();
+    if (settings.voiceEnabled) {
+      voice.speak("Voice on");
+    } else {
+      voice.stop();
+    }
   });
 
   els.newGameBtn.addEventListener("click", () => {
